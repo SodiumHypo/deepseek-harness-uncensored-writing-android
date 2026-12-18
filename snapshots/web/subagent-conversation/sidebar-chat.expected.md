@@ -1,0 +1,20 @@
+- button "Task message received {{clock}}":
+  - text: Task message received
+  - time: {{clock}}
+- status: Completed
+- button "Completed in {{duration}}"
+- paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
+- button "Copy"
+- button "Good response"
+- button "Bad response"
+- button "Branch into a new conversation"
+- text: {{clock}}
+- textbox "Message or run a task, / commands, @ files or sessions"
+- button "Add files or run commands"
+- 'button "Access mode, current: Full access"': Full access
+- button "Send message" [disabled]
+- 'button "Turns: 1 · Steps: 1 · {{throughput}} tok/s"': "Turns: 1 · Steps: {{throughput}} tok/s"
+- button "7.9K tok · Cache hit 99%": 7.9K tokCache hit 99%
+- 'button "Conversation cost: ￥0.001160"': ￥0.001160
+- 'button "Spending limits: Off"': "Off"
+- button "6% of context used": 6%

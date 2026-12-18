@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/guard/refusal-retry/README.md
+/deepseek-ai-dsh-refusal-retry:
+  en: 97919488d925cfd0
+  zh: 6db37f57928e60f7
+/deepseek-ai-dsh-refusal-retry/configuration:
+  en: 2ef0eb283c9abc62
+  zh: ca508b912139662b
+/deepseek-ai-dsh-refusal-retry/classification:
+  en: 63f496287910b90b
+  zh: b825580b233d7f94
+/deepseek-ai-dsh-refusal-retry/model-experience:
+  en: f4fc4a1e951d69f1
+  zh: 3dfc917f78ae2e79
+/deepseek-ai-dsh-refusal-retry/known-limitations-and-deferred-work:
+  en: ec2982684c5e17ea
+  zh: c00b40664664fa8a

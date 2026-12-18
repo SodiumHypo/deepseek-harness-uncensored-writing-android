@@ -1,0 +1,24 @@
+--- a/node_modules/@deepseek-ai/dsh-util-ripgrep/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-util-ripgrep/lib/index.js
+@@ -11,10 +11,20 @@
+ */
+ function resolveRgPath() {
+ 	rgPathPromise ??= Promise.resolve().then(async () => {
++		// DSHUport (adapted from DSH-Android patch 06): @vscode/ripgrep has no android build;
++		// use DSH_RG_PATH (files/bin/rg -> librg.so) or `rg` from PATH. `@vscode/ripgrep` is pruned.
++		if (process.env.DSH_RG_PATH) return process.env.DSH_RG_PATH;
++		if (process.platform === "android") return "rg";
+ 		const executable = parse(process.execPath);
+ 		const executableSidecar = process.platform === "win32" ? join(executable.dir, `${executable.name}-rg.exe`) : `${process.execPath}-rg`;
+ 		if ("pkg" in process && existsSync(executableSidecar)) return executableSidecar;
+-		const dependency = (await import("@vscode/ripgrep")).rgPath;
++		let dependency;
++		try {
++			dependency = (await import("@vscode/ripgrep")).rgPath;
++		} catch {
++			return "rg";
++		}
++		if (!existsSync(dependency)) return "rg";
+ 		return process.versions.electron === void 0 ? dependency : dependency.replace(/\.asar(?=[\\/])/u, ".asar.unpacked");
+ 	});
+ 	return rgPathPromise;

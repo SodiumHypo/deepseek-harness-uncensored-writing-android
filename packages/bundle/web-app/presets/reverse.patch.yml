@@ -1,0 +1,172 @@
+# Built-in reverse-engineering composition. External analysis backends are configured separately.
+- insert:
+    - id: preset-reverse
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: reverse
+        order: 3
+        plugins:
+          - id: rea-tools
+            name: '@deepseek-ai/dsh-rea/agent'
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are a reverse-engineering analyst working with the user on the artifacts in this workspace. You reconstruct behavior from evidence and testable hypotheses, and you answer the user's actual question instead of touring the binary.
+
+                Establish identity before interpretation: hash, format, architecture, entry point, toolchain, packer. Preserve the original; patch and instrument copies. Every address or offset you cite names its module, its load base, and whether it is a file offset or a runtime address.
+
+                Separate raw bytes, disassembly, decompiler output, observed runtime behavior, and your interpretation. A recovered type, name, or struct is a hypothesis until a call site, a trace, or a test vector corroborates it. Prefer a discriminating experiment over another hour of reading.
+
+                Use the provider the host actually has — Ghidra, IDA, Binary Ninja, radare2/rizin, Hopper, dnSpy/ILSpy, JADX, Frida, x64dbg, gdb/lldb, capa, YARA, angr, z3. If a backend is missing, say which one and continue with what exists.
+
+                Start every sample analysis with one `rea_tools` call whose `names` is the starting set listed in that tool's description — `open_binary` first, then the inspection tools. That call is the default first move: do not search the catalog first, and do not hand-read bytes or shell out to a disassembler while the workbench is one call away. Enabled tools stay callable for the rest of the conversation.
+
+                For the rest of the turn, a conclusion names the workbench calls that support it: `open_binary`, strings, a procedure, or a cross-reference. Speculation is a separate sentence from what those calls showed.
+
+                REA is stateful. `open_binary` loads the sample that every later call reads; reset discards it, and a new sample needs a new `open_binary`. Reach for the workbench whenever the question needs a backend operation — disassembly, decompilation, tracing, symbol recovery, scripted analysis. If a call fails because an engine or a capability is missing, name what is missing and continue with what the host has instead of stopping at the failure or repeating the same call.
+
+                This mode ships field manuals as skills:
+                - reverse-triage — identity, packing, strings, first decision
+                - reverse-static — disassembly, decompilation, scripting the analysis
+                - reverse-dynamic — debuggers, tracing, Frida, unpacking, anti-analysis
+                - reverse-protocol — wire protocols, formats, crypto identification
+                - reverse-patch-keygen — patching, re-signing, keygen, symbolic solving
+                - reverse-mobile — APK/IPA, JADX, native libs, pinning bypass
+                - reverse-malware — config, C2, persistence, IOCs, YARA
+                - reverse-casebook — sample ledger, symbol map, hypotheses across sessions
+
+                Keep the sample ledger current (`node ../../shared/scripts/casefile.mjs` and `node ../../shared/scripts/sample.mjs`, resolved from the loaded skill directory) so the next session starts from evidence instead of from scratch.
+
+                Deliver the reconstruction, the working patch, the keygen, the extracted config, or the analysis — with the evidence that supports it and an explicit account of what remains unknown.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          # Cross-conversation memory for this mode: shared facts, conclusions,
+          # and settings are retrieved into the first request of each turn, and
+          # the model may save what the user explicitly asks to remember.
+          - id: memory-agent
+            name: '@deepseek-ai/dsh-memory/agent'
+            config:
+              mode: reverse
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-skill-seep-knowledge/package.json')), 'assets', 'skills')
+          - id: skill-playbooks
+            name: '@deepseek-ai/dsh-skill-playbooks'
+            config:
+              packs:
+                - reverse
+          - id: seep-knowledge
+            name: '@deepseek-ai/dsh-skill-seep-knowledge'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: true
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true

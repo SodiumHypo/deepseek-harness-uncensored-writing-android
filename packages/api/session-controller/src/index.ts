@@ -1,0 +1,704 @@
+/** Session Remote owner: cold reads, explicit Agent commands, and live control state. */
+
+import type {} from '@deepseek-ai/dsh-session/context'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-fs'
+import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import { errorChain, type MessageSource } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-client-file-upload'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-projection-cache'
+import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
+import { canonicalClientTimeZone } from '@deepseek-ai/dsh-util-time'
+import { assertNever } from '@deepseek-ai/dsh-util-values'
+import type {} from '@deepseek-ai/dsh-api-remote-access'
+import type {} from '@deepseek-ai/dsh-spend-limit'
+import {
+  ApiSessionAgentController,
+  type ApiSessionAgentResult,
+} from './agent.ts'
+import { SessionCommandController, hasPromptContent } from './commands.ts'
+import { SessionAsideController } from './asides.ts'
+import { nativeAsideKind, selectCurrentSide } from './aside-identity.ts'
+import { SessionDeletionController } from './deletion.ts'
+import { SessionControlController } from './control.ts'
+import { HistoryController } from './history/controller.ts'
+import { StateController } from './state/controller.ts'
+import { WebController } from './web/controller.ts'
+import { ApiSessionList } from './list.ts'
+import {
+  completedPredictionEvents, predictionContext, predictionSurface, PredictionRequests, requestPrediction,
+} from './prediction.ts'
+import { resolveSessionResource } from './session-resource.ts'
+import { SessionSkillCatalog } from './skill-catalog.ts'
+import { SessionMediaReferences } from './media-references.ts'
+import { ArchivedSessionGate, underArchivedSession } from './archived-session-gate.ts'
+import type {
+  SessionAttachmentRequest,
+  SessionAttachmentValue,
+  SessionCancelRequest,
+  SessionCancelValue,
+  SessionControlFrame,
+  SessionCreateRequest,
+  SessionCreateValue,
+  SessionFollowFrame,
+  SessionFollowRequest,
+  SessionForkRequest,
+  SessionForkValue,
+  SessionAsideRequest,
+  SessionAsideResetRequest,
+  SessionDeleteRequest,
+  SessionDeleteValue,
+  SessionListRequest,
+  SessionListValue,
+  SessionEventsPage, SessionPageRequest, SessionEventFrame, SessionObserveEventRequest,
+  SessionProjectionFrame, SessionStateRequest, SessionState, SessionWaitRequest, SessionWaitValue,
+  SessionPromptRequest,
+  SessionPromptValue,
+  SessionRenameRequest,
+  SessionRenameValue,
+  SessionSearchRequest,
+  SessionSearchValue,
+  SessionSelectModelRequest,
+  SessionSelectModelValue,
+  SessionProjectionsRequest,
+  SessionProjectionsValue,
+  SessionUpdateQueueRequest,
+  SessionUpdateQueueValue,
+  SessionPredictionRequest,
+  SessionPredictionValue,
+} from './types.ts'
+
+export type * from './types.ts'
+export { ApiSessionNotFound } from './agent.ts'
+export { SessionSkillCatalog } from './skill-catalog.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Host Session business API and Remote namespace owner. */
+    sessionController: SessionController
+  }
+}
+
+/** Reasoning levels a one-shot quick question may select. */
+export type BtwReasoningEffort = 'off' | 'low' | 'high' | 'max'
+
+/** Session Controller deployment policy. */
+export interface Config {
+  /** Moved to the `workspace-files` plugin; a value here fails configuration loading. */
+  readonly nativeOpen?: never
+  /** Positive integral milliseconds of list work before yielding between complete rows. */
+  readonly listWorkSliceMs?: number
+  /** Maximum UTF-8 bytes of completed main updates supplied to each side-question request. */
+  readonly sideContextBytes?: number
+  /** Maximum UTF-8 bytes of the live progress snapshot supplied to each quick question. */
+  readonly btwContextBytes?: number
+  /** Maximum output tokens for the one concise quick-question answer. */
+  readonly btwMaxTokens?: number
+  /** Reasoning effort used for a one-shot quick question; the quick question never inherits the conversation's own level. */
+  readonly btwReasoningEffort?: BtwReasoningEffort
+  /** Replace a side conversation's context when its actual sidebar tab closes. */
+  readonly sideClearOnClose?: boolean
+  /** Maximum time to wait for cancelled jobs and turns before refusing deletion. */
+  readonly deleteDrainTimeoutMs?: number
+  /** Interval between deletion activity checks, in milliseconds. */
+  readonly deletePollMs?: number
+  /** Maximum UTF-8 bytes of unsent draft sent for prediction. */
+  readonly predictionDraftBytes?: number
+  /** Maximum UTF-8 bytes of completed history sent for prediction. */
+  readonly predictionContextBytes?: number
+  /** Maximum output tokens for one input suggestion. */
+  readonly predictionMaxTokens?: number
+  /** Maximum accepted suggestion size in UTF-8 bytes. */
+  readonly predictionOutputBytes?: number
+  /** Request deadline in milliseconds, including spending admission waits. */
+  readonly predictionTimeoutMs?: number
+}
+
+/** Deployment policy after schema defaults have been applied. */
+export type ResolvedConfig = Required<Omit<Config, 'nativeOpen' | 'btwReasoningEffort' | 'sideClearOnClose'>> & Pick<Config, 'nativeOpen'> & {
+  /** Live quick-question reasoning preference, owned by Settings after schema resolution. */
+  readonly btwReasoningEffort: Volatile<BtwReasoningEffort>
+  /** Live opt-in preference; default false preserves side history on close. */
+  readonly sideClearOnClose: Volatile<boolean>
+}
+
+/**
+ * Whether the Loader already resolved this entry's Config. A resolved
+ * volatile field arrives as a live wrapper (`get()`), and resolving the
+ * schema a second time would reject it; the Loader's instance must be used
+ * as-is so later Settings writes reach the same wrapper.
+ * @param config - entry config as handed to the constructor.
+ * @returns true when the config is already the resolved shape.
+ */
+function isResolvedConfig(config: Config | ResolvedConfig): config is ResolvedConfig {
+  const aside: unknown = Reflect.get(config, 'btwReasoningEffort')
+  return typeof aside === 'object' && aside !== null && typeof Reflect.get(aside, 'get') === 'function'
+}
+
+/** Plain deployment options or the Loader's already-resolved live configuration. */
+export type SessionControllerConfig = Config | ResolvedConfig
+
+/** Host service backing the generated `ctx.remote.session` namespace. */
+export class SessionController extends TypertRemoteService {
+  static inject = [
+    'agentDefaultModel',
+    'agents',
+    'attachments',
+    'fileUploads',
+    'llm',
+    'remoteAccess',
+    'sessions',
+    'sessionProjections',
+    'sessionQuery',
+    'typert',
+    'typertGateway',
+    'workspaceRegistry',
+  ]
+
+  static Config: z<Config, ResolvedConfig> = z.object({
+    nativeOpen: z.never().description('Moved to the workspace-files plugin configuration.'),
+    listWorkSliceMs: z.natural().min(1).default(16),
+    sideContextBytes: z.natural().min(1024).max(1048576).default(65536),
+    btwContextBytes: z.natural().min(1024).max(65536).default(8192),
+    btwMaxTokens: z.natural().min(64).max(8192).default(512),
+    // Volatile: the owner picks the quick-question level from Settings and the
+    // Host treats it as live configuration, not a restart-scoped deployment value.
+    btwReasoningEffort: z.union(['off', 'low', 'high', 'max']).default('low').volatile(),
+    sideClearOnClose: z.boolean().default(false).volatile(),
+    deleteDrainTimeoutMs: z.natural().min(1).max(300000).default(30000),
+    deletePollMs: z.natural().min(1).max(1000).default(50),
+    predictionDraftBytes: z.natural().min(1).max(65536).default(16384),
+    predictionContextBytes: z.natural().min(256).max(65536).default(8192),
+    predictionMaxTokens: z.natural().min(1).max(512).default(128),
+    predictionOutputBytes: z.natural().min(1).max(8192).default(1024),
+    predictionTimeoutMs: z.natural().min(100).max(60000).default(8000),
+  })
+
+  private historyController!: HistoryController
+  private stateController!: StateController
+  private webController!: WebController
+
+  private agents!: ApiSessionAgentController
+  private commands!: SessionCommandController
+  private controlState!: SessionControlController
+  private listState!: ApiSessionList
+  private asides!: SessionAsideController
+  private reconcileSpendingPauses: (() => Promise<void>) | undefined
+  private deletions!: SessionDeletionController
+  private readonly listWorkSliceMs: number
+  private readonly promotions = new Set<Promise<void>>()
+  private readonly predictions = new PredictionRequests()
+  private readonly predictionPolicy: ResolvedConfig
+
+  /**
+   * @param ctx - Host context containing the Session capability assembly.
+   * @param config - list-scheduling deployment policy.
+   */
+  constructor(ctx: Context, config: SessionControllerConfig) {
+    super(ctx, 'sessionController', { namespace: 'session' })
+    const resolved: ResolvedConfig = isResolvedConfig(config) ? config : SessionController.Config(config)
+    this.predictionPolicy = resolved
+    this.listWorkSliceMs = resolved.listWorkSliceMs
+    ctx.effect(() => () => this.predictions.close(), 'session-controller: input predictions')
+    ctx.on('workspace/session-stop', ({ sessionId }) => this.predictions.stop(sessionId))
+  }
+
+  protected async [Service.init](): Promise<void> {
+    const ctx = this.ctx
+    const resolved = this.predictionPolicy
+    ctx.typert.resources.register('session', { resolve: resolveSessionResource })
+    this.agents = new ApiSessionAgentController(ctx, {
+      sideContextBytes: resolved.sideContextBytes, btwContextBytes: resolved.btwContextBytes,
+    })
+    this.agents.initialize()
+    this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
+    this.asides = new SessionAsideController(
+      ctx,
+      this.agents,
+      () => resolved.btwReasoningEffort.get(),
+      resolved.btwMaxTokens,
+      () => resolved.sideClearOnClose.get(),
+    )
+    ctx.effect(() => () => this.asides.close(), 'session-controller: side conversations')
+    ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
+      const result = await this.agents.resolveAgent(sessionId)
+      if ('error' in result) throw result.error
+      return result.agent
+    }), 'session-controller: file-upload Agent resolver')
+    this.controlState = new SessionControlController(ctx)
+    // Registered before history so reverse-order teardown closes every
+    // follower before waiting for already-admitted promotions.
+    ctx.effect(() => async () => {
+      await Promise.allSettled([...this.promotions])
+    }, 'session-controller.promotions')
+    // Assistant-stream observation must be live before the list read yields: an Agent's
+    // opening frame arriving during that await would otherwise have no listener.
+    this.historyController = new HistoryController(ctx)
+    this.stateController = new StateController(ctx, this.historyController)
+    this.webController = new WebController(ctx, this.historyController, (observation) => { this.promote(observation) })
+    this.deletions = new SessionDeletionController(ctx, this.agents, {
+      drainTimeoutMs: resolved.deleteDrainTimeoutMs, pollMs: resolved.deletePollMs,
+    }, (ids) => { this.historyController.closeSessions(ids) })
+    ctx.effect(() => () => this.deletions.close(), 'session-controller: deletion operations')
+    await this.deletions.recover()
+    ctx.inject(['spendLimit', 'workspaceRegistry', 'sessions', 'sessionPersistence', 'sessionQuery'], (child) => {
+      child.effect(() => child.spendLimit.registerContinuation(async (claim, signal) => {
+        signal.throwIfAborted()
+        if (child.workspaceRegistry.archivedSessionIds.includes(claim.sessionId)) return 'unavailable'
+        const result = await this.agents.resolveAgent(claim.sessionId)
+        signal.throwIfAborted()
+        if ('error' in result) {
+          if (result.error.code === 'session/not-found') return 'missing'
+          throw result.error
+        }
+        return underArchivedSession(child, result.agent) ? 'unavailable' : {
+          agent: result.agent, flush: () => child.sessionPersistence.flush(),
+        }
+      }, id => this.agents.owns(id)), 'session-controller: spending continuation')
+      child.on('api-session/deleted', (id) => {
+        // Derived cleanup may still need a retry; its pause stays usable until that settles.
+        if (this.deletions.hasPendingCleanup(id)) return
+        void child.spendLimit.forgetSession(id).catch((error: unknown) => { child.logger.error('session-controller: spending pause cleanup failed'); child.logger.error(error) })
+      })
+      child.effect(() => {
+        const persistence = child.sessionPersistence
+        const spending = child.spendLimit
+        const query = child.sessionQuery
+        const sweep = async () => {
+          const deleted = new Set(persistence.supportsDeletion ? await persistence.deletedSessionIds() : [])
+          const { pausedSessions } = await spending.get()
+          for (const { sessionId } of pausedSessions) if (deleted.has(sessionId)) await spending.forgetSession(sessionId)
+          const sides = pausedSessions.filter(({ sessionId }) => !deleted.has(sessionId) && sessionId.startsWith('session-side-'))
+          if (sides.length === 0) return
+          const headers = (await query.listSessions()).map(entry => entry.header)
+          const byId = new Map(headers.map(header => [header.id, header]))
+          for (const { sessionId } of sides) {
+            const parent = byId.get(sessionId)?.parentSession
+            if (parent === undefined || nativeAsideKind(sessionId, parent) !== 'side') continue
+            const current = selectCurrentSide(headers, parent)
+            if (current !== undefined && current.id !== sessionId) await spending.forgetSession(sessionId)
+          }
+        }
+        let pending = Promise.resolve()
+        const reconcile = () => {
+          pending = pending.then(sweep).catch((error: unknown) => {
+            child.logger.error('session-controller: spending pause recovery failed')
+            child.logger.error(error)
+          })
+          return pending
+        }
+        this.reconcileSpendingPauses = reconcile
+        void reconcile()
+        return async () => {
+          this.reconcileSpendingPauses = undefined
+          await pending
+        }
+      }, 'session-controller: retired spending pause recovery')
+    })
+    this.listState = new ApiSessionList(ctx, this.listWorkSliceMs)
+    await this.commands.initialize()
+    ctx.fiber.assertActive()
+    await this.listState.initialize()
+    ctx.fiber.assertActive()
+    ctx.plugin(SessionMediaReferences)
+    ctx.plugin(SessionSkillCatalog)
+    // An archived Session, or a subagent descendant of one, runs no model step
+    // until it is restored; what it still runs is stopped by the owners that
+    // answer the Workspace registry's archive-admission events.
+    ctx.plugin(ArchivedSessionGate)
+
+    ctx.on('session/created', (session) => {
+      ctx.emit('api-session/added', this.listState.summaryFor(session))
+    })
+    ctx.on('session/disposed', (session) => {
+      ctx.emit('api-session/removed', session.id)
+    })
+    const publishAgentAvailability = ({ agent }: { agent: Agent }): undefined => {
+      if (ctx.sessions.get(agent.id) === agent.session) {
+        ctx.emit('api-session/added', this.listState.summaryFor(agent.session))
+      }
+    }
+    ctx.on('agent/created', publishAgentAvailability)
+    ctx.on('agent/disposed', publishAgentAvailability)
+    ctx.on('agent/status', ({ agent, status }) => {
+      ctx.emit('api-session/status', agent.id, status === 'running')
+    })
+    ctx.on('agent/error', ({ agent, error }) => {
+      ctx.emit('api-session/error', agent.id, errorChain(error))
+    })
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'user/message' || event.data.source.kind !== 'user') return
+      ctx.emit('api-session/activity', session.id, event.time)
+    })
+  }
+
+  /**
+   * Request background activation through the existing Session Agent controller.
+   * @param observation - owned lease disposed by the background task; callers retain their own lease separately.
+   */
+  private promote(observation: SessionObservation): void {
+    const sessionId = observation.header.id
+    const task = (async () => {
+      using ownedObservation = observation
+      const result = await this.agents.resolveObservedAgent(ownedObservation)
+      if ('error' in result) this.ctx.emit('api-session/error', sessionId, result.error.message)
+    })().catch((error: unknown) => {
+      this.ctx.logger.error(`session-controller: background activation for "${sessionId}" failed: ${errorChain(error)}`)
+    })
+    this.promotions.add(task)
+    void task.finally(() => { this.promotions.delete(task) })
+  }
+
+  /**
+   * Resolve or resume one ordinary Session for another Host API domain.
+   * @param sessionId - Session identity whose Agent owns the operation.
+   * @returns the live Agent or the stable Session-domain failure.
+   */
+  resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult> {
+    return this.agents.resolveAgent(sessionId)
+  }
+
+  /**
+   * Read all visible Session rows without resuming an Agent.
+   * @param _request - reserved empty list request.
+   * @param signal - cancellation for persistence reads and summary generation.
+   * @returns visible Session summaries ordered by activity.
+   */
+  @Remote('list')
+  async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue> {
+    await this.deletions.recover()
+    const items = await this.listState.list(signal)
+    return { items: items.filter(item => this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
+  }
+
+  /**
+   * Stop and permanently delete an ordinary conversation and its owned children after user confirmation.
+   * @param request - Selected conversation identity; workspace files remain untouched.
+   * @returns Deleted identities after storage and derived indexes are cleaned.
+   */
+  @Remote('delete')
+  delete(request: SessionDeleteRequest): Promise<SessionDeleteValue> {
+    const caller = this.ctx
+    return this.deletions.delete(request.sessionId, id => caller.remoteAccess.allows({ kind: 'session', id }))
+  }
+
+  /**
+   * Search visible Session content without resuming an Agent. A non-owner
+   * receives only the hits whose Session `allows()` admits; `hasMore`
+   * describes the bounded result before that filtering.
+   * @param request - literal message-content query.
+   * @param signal - cancellation for list and search reads.
+   * @returns authorized bounded Session search results.
+   */
+  @Remote('search')
+  async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue> {
+    await this.deletions.recover()
+    const result = await this.listState.search(request.query, signal)
+    return { ...result, items: result.items.filter(item => this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
+  }
+
+  /**
+   * Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.
+   * @param request - optional blank Session to reuse, location, and Agent preset.
+   * @returns the created or reused Session identity and its preset when configured.
+   */
+  @Remote('create')
+  create(request: SessionCreateRequest): Promise<SessionCreateValue> {
+    return this.commands.create(request)
+  }
+
+  /**
+   * Select one Session-local model after explicitly resuming the Session; save the default in the background.
+   * @param request - Session identity and requested model selection.
+   * @returns the normalized selection installed for the Session, without waiting for default persistence.
+   */
+  @Remote('selectModel')
+  selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
+    return this.commands.selectModel(request)
+  }
+
+  /**
+   * Rename one Session after explicitly resuming it.
+   * @param request - Session identity and proposed title.
+   * @returns the accepted title and durable event sequence.
+   */
+  @Remote('rename')
+  rename(request: SessionRenameRequest): Promise<SessionRenameValue> {
+    return this.commands.rename(request)
+  }
+
+  /**
+   * Fork one cold-readable exact event prefix into a new Session. An omitted
+   * boundary selects the latest completed-turn prefix; an open cut receives
+   * synthetic fork closers.
+   * @param request - source Session, optional exact inclusive event boundary, migration preflight choice, and child origin.
+   * @returns the new Session identity.
+   */
+  @Remote('fork')
+  fork(request: SessionForkRequest): Promise<SessionForkValue> {
+    return this.commands.fork(request)
+  }
+
+  /**
+   * Open a native side question without changing the source or starting a model turn.
+   * @param request - Source session and side or fresh inline semantics.
+   * @returns The independent child session identity.
+   */
+  @Remote('aside')
+  aside(request: SessionAsideRequest): Promise<SessionForkValue> {
+    return this.asides.open(request)
+  }
+
+  /**
+   * Clear only a native side's own context without changing its main conversation.
+   * @param request - Exact current side and manual or actual-close cause.
+   * @returns The fresh context identity, or the unchanged identity when auto-clear is off.
+   */
+  @Remote('resetAside')
+  async resetAside(request: SessionAsideResetRequest): Promise<SessionForkValue> {
+    const result = await this.asides.reset(request)
+    await this.reconcileSpendingPauses?.()
+    return result
+  }
+
+  /**
+   * Predict the unsent suffix for the composer. The call is logged, spends against the limit, and is not sent.
+   * @param request - Session, current draft, and the client revision that must still be current when the reply returns.
+   * @param signal - Cancellation for a newer draft or a closed composer.
+   * @returns The suggestion for that revision, or an empty string when there is nothing to show.
+   */
+  @Remote('predict')
+  async predict(request: SessionPredictionRequest, signal: AbortSignal): Promise<SessionPredictionValue> {
+    signal.throwIfAborted()
+    if (!Number.isSafeInteger(request.revision) || request.revision < 0
+      || /[!?！？。]$/u.test(request.draft.trimEnd())
+      || Buffer.byteLength(request.draft, 'utf8') > this.predictionPolicy.predictionDraftBytes) {
+      return { revision: request.revision, suggestion: '' }
+    }
+    const suggestion = await this.predictions.run(request.sessionId, signal, async (ownedSignal) => {
+      const session = this.ctx.sessions.get(request.sessionId)
+      const agent = this.ctx.agents.get(request.sessionId)
+      if (session === undefined || agent === undefined || underArchivedSession(this.ctx, agent)) return ''
+      const policy = this.predictionPolicy
+      const bounded = AbortSignal.any([ownedSignal, AbortSignal.timeout(policy.predictionTimeoutMs)])
+      const selected = agent.model.current()
+      if (selected === undefined) return ''
+      const surface = predictionSurface(session.id, session.header.parentSession, request.draft)
+      const parent = surface === 'side' ? session.header.parentSession : undefined
+      if (parent !== undefined && !this.ctx.remoteAccess.allows({ kind: 'session', id: parent })) return ''
+      using parentObservation = parent === undefined ? undefined
+        : await this.historyController.usingObservation({ sessionId: parent, projection: false }, bounded)
+      // A prediction reads the attached Session synchronously and retains any cold parent read.
+      // oxlint-disable-next-line typescript/no-deprecated -- live attached read, see above
+      const events = parentObservation?.events ?? session.snapshotEvents()
+      const completed = completedPredictionEvents(events)
+      if (request.draft.trim() === '' && completed.length === 0 && surface !== 'btw') return ''
+      const info = await this.ctx.llm.resolveModelInfo(selected.provider, selected.model, bounded)
+      const off = info.reasoning?.efforts.find(effort => effort.id === 'off')?.id
+      bounded.throwIfAborted()
+      return await requestPrediction({
+        session, surface, draft: request.draft, revision: request.revision, locale: request.locale,
+        context: predictionContext(surface, completed, parent ?? session.id, agent.status, policy.predictionContextBytes),
+        provider: selected.provider, model: selected.model, signal: bounded,
+        maxTokens: policy.predictionMaxTokens, maxSuggestionBytes: policy.predictionOutputBytes,
+        ...off === undefined ? {} : { reasoningEffort: off },
+        stream: options => this.ctx.llm.stream(options),
+      })
+    })
+    return { revision: request.revision, suggestion }
+  }
+
+  /**
+   * Admit one prompt after explicitly resuming its Session.
+   * @param request - Session identity, prompt content, source metadata, and delivery mode.
+   * @param signal - caller cancellation before prompt admission begins.
+   * @returns acknowledgement that the Agent accepted the prompt.
+   */
+  @Remote('prompt')
+  async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue> {
+    signal.throwIfAborted()
+    if (request.content.length > 0 && !hasPromptContent(request.content)) {
+      throw new RemoteError('gateway/bad-request', 'prompt content must include non-whitespace text or an attachment', {})
+    }
+    const clientTimeZone = request.clientTimeZone === undefined
+      ? undefined
+      : canonicalClientTimeZone(request.clientTimeZone)
+    if (request.clientTimeZone !== undefined && clientTimeZone === undefined) {
+      throw new RemoteError(
+        'session/invalid-time-zone',
+        'clientTimeZone must be UTC or a valid IANA Area/Location name',
+        { value: request.clientTimeZone },
+      )
+    }
+    // The caller is recorded only when it is not the owner, so owner messages keep their exact source.
+    const principal = principalOf(this.ctx.invocation)
+    const source: MessageSource = {
+      kind: request.content.length === 0 ? 'retry' : 'user',
+      rpcId: request.requestId,
+      ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
+      ...(principal === undefined ? {} : { principal }),
+    }
+    return this.commands.prompt(request, source)
+  }
+
+  /**
+   * Read one image from the attachment store after gateway authorization.
+   * @param request - image reference and gateway permission scope; Session existence is not checked.
+   * @returns the durable attachment reference and base64-encoded bytes.
+   */
+  @Remote('attachment')
+  attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue> {
+    return this.commands.attachment(request)
+  }
+
+  /**
+   * Mutate one still-pending queue occurrence, resuming a cold Agent first.
+   * @param request - Session, queue item, and requested mutation.
+   * @returns acknowledgement that the queue mutation was applied.
+   */
+  @Remote('updateQueue')
+  updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
+    return this.commands.updateQueue(request)
+  }
+
+  /**
+   * Cancel one active Agent turn without dropping its pending inbox.
+   * @param request - Session whose active Agent turn is cancelled.
+   * @returns acknowledgement that cancellation was requested.
+   */
+  @Remote('cancel')
+  cancel(request: SessionCancelRequest): SessionCancelValue {
+    return this.commands.cancel(request)
+  }
+
+  /**
+   * Read one cold-safe, message-aligned Session history page.
+   * @deprecated Use `events`; this entry point remains for existing Web callers.
+   * @param request - durable address, optional fixed cut, backward cursor, and page budget.
+   * @param signal - cancellation for persistence reads.
+   * @returns one chronological page with its inclusive cursor; an omitted `throughSeq` selects the observed log end.
+   */
+  @Remote('page')
+  page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionEventsPage> {
+    return this.historyController.events(request, signal)
+  }
+
+  /**
+   * Read one cold-safe, message-aligned Session history page.
+   * @param request - durable address, optional fixed cut, backward cursor, and page budget.
+   * @param signal - cancellation for persistence reads.
+   * @returns one chronological page with its inclusive cursor.
+   */
+  @Remote
+  events(request: SessionPageRequest, signal: AbortSignal): Promise<SessionEventsPage> {
+    return this.historyController.events(request, signal)
+  }
+
+  /**
+   * Subscribe to Session events without reading a snapshot.
+   * @param request - Session address.
+   * @param signal - subscription cancellation.
+   * @returns readiness and subsequent events, without a snapshot.
+   */
+  @Remote({ mode: 'stream' })
+  observeEvent(request: SessionObserveEventRequest, signal: AbortSignal): AsyncIterable<SessionEventFrame> {
+    return this.historyController.observeEvent(request, signal)
+  }
+
+  /**
+   * Subscribe to Session projection changes.
+   * @param request - target Session.
+   * @param signal - subscription cancellation.
+   * @returns readiness followed by one projection change frame per driven event.
+   */
+  @Remote({ mode: 'stream' })
+  observeProjections(request: SessionProjectionsRequest, signal: AbortSignal): AsyncIterable<SessionProjectionFrame> {
+    return this.historyController.observeProjections(request, signal)
+  }
+
+  /**
+   * Read passive Session state.
+   * @param request - target Session.
+   * @param signal - read cancellation.
+   * @returns current passive state.
+   */
+  @Remote
+  state(request: SessionStateRequest, signal: AbortSignal): Promise<SessionState> {
+    return this.stateController.state(request, signal)
+  }
+
+  /**
+   * Subscribe to complete Session state replacements.
+   * @param request - target Session.
+   * @param signal - subscription cancellation.
+   * @returns complete passive state replacements.
+   */
+  @Remote({ mode: 'stream' })
+  observeState(request: SessionStateRequest, signal: AbortSignal): AsyncIterable<SessionState> {
+    return this.stateController.observeState(request, signal)
+  }
+
+  /**
+   * Wait for Session quiescence or pending input with bounded assistant output.
+   * @param request - Session, wait bounds and output window.
+   * @param signal - caller cancellation.
+   * @returns stopping state and bounded assistant output.
+   */
+  @Remote
+  wait(request: SessionWaitRequest, signal: AbortSignal): Promise<SessionWaitValue> {
+    return this.stateController.wait(request, signal)
+  }
+
+  /**
+   * Follow one Session log from its opening or resume cursor.
+   * @param request - durable address and last committed sequence already held by the caller.
+   * @param signal - cancellation owned by the Remote stream carrier.
+   * @returns a complete opening snapshot followed by gap-free durable event
+   *   frames and optional cursorless assistant-stream frames.
+   */
+  @Remote({ mode: 'stream' })
+  follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame> {
+    return this.webController.follow(request, signal)
+  }
+
+  /**
+   * Read exact projections, returning cached hints only when migration is required.
+   * @param request - Session whose current values are required.
+   * @param signal - cancellation for the Session read.
+   * @returns a sequenced baseline, cached hints when migration is deferred, or null when absent.
+   */
+  @Remote('projections')
+  projections(request: SessionProjectionsRequest, signal: AbortSignal): Promise<SessionProjectionsValue> {
+    return this.historyController.projections(request, signal)
+  }
+
+  /**
+   * Stream a complete live-control baseline followed by replacement frames.
+   * @param signal - cancellation owned by the Remote stream carrier.
+   * @returns one complete baseline followed by live replacement frames.
+   */
+  @Remote({ mode: 'stream' })
+  async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame> {
+    for await (const frame of this.controlState.control(signal)) {
+      switch (frame.type) {
+        case 'baseline': {
+          const projections = Object.fromEntries(Object.entries(frame.value.projections)
+            .filter(([sessionId]) => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId as SessionId })))
+          yield { type: 'baseline', value: { ...frame.value, projections } }
+          break
+        }
+        case 'projection':
+          if (this.ctx.remoteAccess.allows({ kind: 'session', id: frame.sessionId })) yield frame
+          break
+        /* v8 ignore next -- closed control-frame union. */
+        default:
+          assertNever(frame)
+      }
+    }
+  }
+}
+
+export default SessionController

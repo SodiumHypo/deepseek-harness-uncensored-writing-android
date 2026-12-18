@@ -1,0 +1,386 @@
+# @dshuport/mobile-bundle — mobile profile layer over @deepseek-ai/dsh-base.
+#
+# Android / mobile writing composition: the official Web surface trimmed to the
+# writing workflow. It replaces @deepseek-ai/dsh-web-app as the second profile
+# bundle; rows that need terminal, code execution, security/reverse tooling,
+# Office, remote/device management, plugins, MCP, telemetry, or subagents are
+# disabled (their packages are not shipped in engine.zip at all).
+#
+# Row configuration below follows @deepseek-ai/dsh-web-app's patch so the Web
+# client and host services compose exactly as upstream; the differences are
+# intentional and limited to: one preset (writing), local-loopback hosting,
+# no shell environment, workspace-write sandbox default, and no desktop-only
+# rows.
+
+
+# ── base-layer overrides ────────────────────────────────────────────────────
+
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    personaPrefix: >-
+      You are a coding agent powered by the {{model}} model.
+
+- id: session-query-sqlite
+  config:
+    path: ':memory:'
+    openAt: never
+
+- id: typert-loader
+  config:
+    packages: ['@deepseek-ai/dsh-file-reference']
+
+- id: agent-preset-registry
+  disabled: false
+  config:
+    default: writing
+    requireSecurityEntryAcknowledgement: false
+
+# PoC default is workspace-write with ask approval, never danger-full-access.
+- id: sandbox-policy
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()
+
+- id: approval
+  config:
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? 'workspace-write') === 'danger-full-access' ? 'never' : 'ask'"
+
+
+# ── rows disabled because their packages are outside the Android whitelist ──
+
+- id: plugin-manager
+  disabled: true
+
+- id: hmr
+  disabled: true
+
+- id: session-log-deepseek
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
+- id: plugin-package-inventory-deepseek
+  disabled: true
+
+- id: jobs
+  disabled: true
+
+- id: security-proxy
+  disabled: true
+
+- id: llm-pi-ai
+  disabled: true
+
+- id: tool-working-directory
+  disabled: true
+
+- id: otel
+  disabled: true
+
+- id: session-telemetry-otel
+  disabled: true
+
+- id: cli-account
+  disabled: true
+
+- id: bash-sandbox
+  disabled: true
+
+- id: pwsh-sandbox
+  disabled: true
+
+- id: shell-env
+  disabled: true
+
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true
+
+- id: tool-jobs
+  disabled: true
+
+- id: tool-fs
+  disabled: true
+
+- id: tool-fs-search
+  disabled: true
+
+- id: agent-instructions
+  disabled: true
+
+- id: skill-filesystem
+  disabled: true
+
+- id: upstream-skills
+  disabled: true
+
+- id: tool-skill
+  disabled: true
+
+- id: command-feedback
+  disabled: true
+
+- id: goal
+  disabled: true
+
+- id: goal-round-driver
+  disabled: true
+
+- id: command-goal
+  disabled: true
+
+- id: plan-mode
+  disabled: true
+
+- id: compaction-basic
+  disabled: true
+
+- id: command-compact
+  disabled: true
+
+- id: tool-result-pruner
+  disabled: true
+
+- id: subagent
+  disabled: true
+
+- id: agent-team
+  disabled: true
+
+- id: tool-agent-team
+  disabled: true
+
+- id: subagent-spawn-in-process
+  disabled: true
+
+- id: subagent-fork-in-process
+  disabled: true
+
+- id: tool-subagent-control
+  disabled: true
+
+- id: tool-subagent
+  disabled: true
+
+- id: tool-subagent-fork
+  disabled: true
+
+- id: ptc-runtime
+  disabled: true
+
+- id: workflow-ptc
+  disabled: true
+
+- id: tool-workflow
+  disabled: true
+
+- id: image-offload
+  disabled: true
+
+- id: tool-todo
+  disabled: true
+
+- id: tool-goal
+  disabled: true
+
+- id: tool-web
+  disabled: true
+
+- id: mcp-resources
+  disabled: true
+
+- id: permission
+  disabled: true
+
+- id: sandbox
+  disabled: true
+
+
+# ── mobile Web surface rows ─────────────────────────────────────────────────
+
+- insert:
+    - id: workspace
+      name: '@deepseek-ai/dsh-workspace'
+    - id: session-reference
+      name: '@deepseek-ai/dsh-session-reference'
+    - id: file-reference-local
+      name: '@deepseek-ai/dsh-file-reference-local'
+    - id: session-stats
+      name: '@deepseek-ai/dsh-session-stats'
+    - id: session-turn-outline
+      name: '@deepseek-ai/dsh-session-turn-outline'
+    - id: session-controller
+      name: '@deepseek-ai/dsh-api-session-controller'
+    - id: workspace-files
+      name: '@deepseek-ai/dsh-api-workspace-files'
+    # Mode-owned materials: the `.security/`, `.reverse/`, and `story/`
+    # documents the mode settings page manages, the writing materials each
+    # Writing-mode request receives, and read-only sample inventory.
+    - id: mode-dossiers
+      name: '@deepseek-ai/dsh-api-mode-dossiers'
+    # Reverse-mode engine: owns the external analysis processes the reverse
+    # preset's `rea_tools` consumer starts, and the settings page's probe.
+    - id: balance
+      name: '@deepseek-ai/dsh-balance'
+    - id: ui-settings-account
+      name: '@deepseek-ai/dsh-client-ui-settings-account'
+      config:
+        desktopOnboarding: false
+        # Standalone Android port issue tracker (dshu-android): replace the
+        # upstream Water-Run questionnaire default without touching upstream files.
+        contactFormUrl: https://github.com/SodiumHypo/deepseek-harness-uncensored-writing-android/issues/new
+    - id: ui-account-notifications
+      name: '@deepseek-ai/dsh-client-ui-account-notifications'
+    - id: settings-controller
+      name: '@deepseek-ai/dsh-api-settings-controller'
+    - id: memory-controller
+      name: '@deepseek-ai/dsh-api-memory-controller'
+    - id: directory-picker
+      name: '@deepseek-ai/dsh-host-directory-picker-auto'
+    - id: workspace-controller
+      name: '@deepseek-ai/dsh-api-workspace-controller'
+      config:
+        # Android has no OS Documents directory lookup: anchor the first-use default
+        # workspace under the app workspace HOME (inside the workspace-write root).
+        documentsDirectory: !!js "process.platform === 'android' ? (process.env.DSH_WORKSPACE_DIR || ((process.env.HOME || '/tmp') + '/Documents')) : undefined"
+    - id: cordis-host-runner
+      name: '@deepseek-ai/dsh-cordis-host-runner'
+    - id: web-startup
+      name: '@deepseek-ai/dsh-web-app/startup'
+    - id: webserver
+      name: '@deepseek-ai/dsh-host-webserver'
+      inject: [webStartup]
+      config:
+        host: !!js ctx.webStartup.host ?? '127.0.0.1'
+        port: !!js ctx.webStartup.port ?? 23333
+        tls: !!js ctx.webStartup.tls
+        compression: gzip
+        compressionLevel: 1
+        compressionThresholdBytes: 1024
+    - id: web-runtime
+      name: '@deepseek-ai/dsh-web-app'
+      inject: [webStartup]
+      config:
+        openBrowser: !!js ctx.webStartup.openBrowser
+        printUrl: true
+        publicUrl: !!js ctx.webStartup.publicUrl
+        surfaceContext: false
+    - id: modules
+      name: '@deepseek-ai/dsh-client-modules'
+    - id: script-realm
+      name: '@deepseek-ai/dsh-client-script-realm'
+    - id: script-realm-iframe
+      name: '@deepseek-ai/dsh-client-script-realm-iframe'
+    - id: connection
+      name: '@deepseek-ai/dsh-client-connection'
+      inject: [webStartup]
+      config:
+        # Keep invocation authorities (each --trusted-host value) when adding
+        # deployment values, for example: ['app.internal', ...ctx.webStartup.trustedHosts].
+        # The listener's bind IP is accepted separately from this list.
+        trustedHosts: !!js ctx.webStartup.trustedHosts
+    - id: authentication-token
+      name: '@deepseek-ai/dsh-host-authentication-token'
+    - id: api-remotes
+      name: '@deepseek-ai/dsh-api-remotes'
+    - id: cordis-client-runner
+      name: '@deepseek-ai/dsh-cordis-client-runner'
+    - id: ui-theme
+      name: '@deepseek-ai/dsh-client-ui-theme'
+    - id: locale
+      name: '@deepseek-ai/dsh-client-locale'
+    - id: shortcuts
+      name: '@deepseek-ai/dsh-client-shortcuts'
+    - id: ui-shortcuts
+      name: '@deepseek-ai/dsh-client-ui-shortcuts'
+    - id: ui-layout
+      name: '@deepseek-ai/dsh-client-ui-layout'
+    - id: ui-responsive
+      name: '@deepseek-ai/dsh-client-ui-responsive'
+    - id: ui-react
+      name: '@deepseek-ai/dsh-client-ui-react'
+    - id: ui-slots
+      name: '@deepseek-ai/dsh-client-ui-slots'
+    - id: ui-primitives
+      name: '@deepseek-ai/dsh-client-ui-primitives'
+    - id: ui-dockkit
+      name: '@deepseek-ai/dsh-client-ui-dockkit'
+    - id: ui-renderer
+      name: '@deepseek-ai/dsh-client-ui-renderer'
+    - id: ui-session
+      name: '@deepseek-ai/dsh-client-ui-session'
+    - id: ui-session-status
+      name: '@deepseek-ai/dsh-client-ui-session-status'
+    - id: ui-session-panel
+      name: '@deepseek-ai/dsh-client-ui-session-panel'
+    - id: resources
+      name: '@deepseek-ai/dsh-client-resources'
+    - id: ui-sidebar
+      name: '@deepseek-ai/dsh-client-ui-sidebar'
+    - id: ui-sidebar-right
+      name: '@deepseek-ai/dsh-client-ui-sidebar-right'
+    - id: ui-sidebar-files
+      name: '@deepseek-ai/dsh-client-ui-sidebar-files'
+    - id: office-kit
+      name: '@deepseek-ai/dsh-office-kit'
+      config:
+        outputDirectory: !!js dshHomePath('office-kit', 'outputs')
+        # No native LibreOffice engine for Android; the portable WASM engine is
+        # bundled in engine.zip and needs the system font directory on Android.
+        fontDirectories: !!js "process.platform === 'android' ? ['/system/fonts', '/product/fonts', '/system/product/fonts'] : undefined"
+    - id: ui-sidebar-documentpreview
+      name: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
+    - id: ui-settings
+      name: '@deepseek-ai/dsh-client-ui-settings'
+    - id: ui-settings-general
+      name: '@deepseek-ai/dsh-client-ui-settings-general'
+    - id: ui-settings-memory
+      name: '@deepseek-ai/dsh-client-ui-settings-memory'
+    - id: ui-settings-models
+      name: '@deepseek-ai/dsh-client-ui-settings-models'
+      config:
+        credentialOnboarding: false
+    - id: ui-conversation
+      name: '@deepseek-ai/dsh-client-ui-conversation'
+    - id: ui-approval
+      name: '@deepseek-ai/dsh-client-ui-approval'
+    - id: ui-chat
+      name: '@deepseek-ai/dsh-client-ui-chat'
+    - id: ui-tool
+      name: '@deepseek-ai/dsh-client-ui-tool'
+    - id: ui-workspace
+      name: '@deepseek-ai/dsh-client-ui-workspace'
+    - id: ui-input-trigger
+      name: '@deepseek-ai/dsh-client-ui-input-trigger'
+    - id: ui-commands
+      name: '@deepseek-ai/dsh-client-ui-commands'
+    - id: ui-skill
+      name: '@deepseek-ai/dsh-client-ui-skill'
+    - id: ui-reference
+      name: '@deepseek-ai/dsh-client-ui-reference'
+    - id: ui-model-selection
+      name: '@deepseek-ai/dsh-client-ui-model-selection'
+    - id: ui-agent-preset
+      name: '@deepseek-ai/dsh-client-ui-agent-preset'
+    - id: ui-mode-materials
+      name: '@deepseek-ai/dsh-client-ui-mode-materials'
+    - id: ui-context-menu
+      name: '@deepseek-ai/dsh-client-ui-context-menu'
+    - id: ui-file-actions
+      name: '@deepseek-ai/dsh-client-ui-file-actions'
+    - id: ui-user-questions
+      name: '@deepseek-ai/dsh-client-ui-user-questions'
+    - id: file-upload
+      name: '@deepseek-ai/dsh-client-file-upload'
+    - id: ui-attachment
+      name: '@deepseek-ai/dsh-client-ui-attachment'
+    - id: ui-file-drag
+      name: '@deepseek-ai/dsh-client-ui-file-drag'
+    - id: ui-directory-picker-browse
+      name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
+    - id: ui-directory-picker-native
+      name: '@deepseek-ai/dsh-client-ui-directory-picker-native'

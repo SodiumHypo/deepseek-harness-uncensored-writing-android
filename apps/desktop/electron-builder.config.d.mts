@@ -1,0 +1,108 @@
+import type { AfterPackContext, BeforePackContext } from 'app-builder-lib'
+
+/** Electron-builder fields asserted by the Desktop release tests. */
+export interface DesktopElectronBuilderConfig {
+  readonly buildVersion?: string
+  readonly productName: string
+  readonly appId: string
+  readonly copyright: string
+  readonly artifactName: string
+  readonly protocols: readonly [{ readonly name: 'DeepSeek Harness Uncensored'; readonly schemes: readonly ['dshu'] }]
+  readonly directories: {
+    readonly output: string
+  }
+  readonly files: readonly [
+    ...string[],
+    { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
+    { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
+  ]
+  readonly extraMetadata: { readonly name: 'deepseek-harness-uncensored'; readonly dshDesktopAppId: string; readonly dshDisplayVersion: string; readonly dshDesktopUpdateChannel: string; readonly shortVersionWindows?: string }
+  readonly asarUnpack: readonly string[]
+  readonly extraResources: readonly [
+    { readonly from: string, readonly to: 'LICENSE' },
+    { readonly from: string, readonly to: 'LICENSES' },
+    { readonly from: string, readonly to: 'THIRD_PARTY_NOTICES.md' },
+    { readonly from: string, readonly to: 'runtime' },
+    { readonly from: string, readonly to: 'icon.png' },
+    ...{ readonly from: string, readonly to: 'tray.ico' | 'tray.png' }[],
+  ]
+  readonly mac: {
+    readonly extendInfo: {
+      readonly CFBundleLocalizations: readonly string[]
+      readonly NSMicrophoneUsageDescription: string
+    }
+    readonly entitlements: string
+    readonly entitlementsInherit: string
+    readonly identity: string | undefined
+    readonly forceCodeSigning: boolean
+    readonly notarize: boolean
+    readonly signIgnore: readonly string[]
+  }
+  readonly dmg: {
+    readonly format: 'ULMO'
+    readonly sign: boolean
+    readonly writeUpdateInfo: boolean
+  }
+  readonly win: {
+    readonly forceCodeSigning: boolean
+    readonly signtoolOptions: {
+      readonly publisherName: string | undefined
+      readonly sign: ((configuration: { path: string, hash: string, isNest: boolean }) => Promise<void>) | undefined
+      readonly signingHashAlgorithms: readonly string[]
+    }
+  }
+  readonly linux: {
+    readonly executableName: 'deepseek-harness-uncensored'
+    readonly syncDesktopName: true
+    readonly icon: string
+    readonly category: 'Development'
+    readonly target: ReturnType<typeof import('./scripts/linux-package-settings.mjs').linuxPackageFormats>
+  }
+  readonly deb: {
+    readonly depends: readonly string[]
+    readonly afterRemove: string
+    readonly fpm: readonly string[]
+  }
+  readonly rpm: {
+    readonly depends: readonly string[]
+    readonly afterRemove: string
+    readonly fpm: readonly string[]
+  }
+  readonly nsis: {
+    readonly menuCategory: 'DeepSeek Harness Uncensored'
+    readonly uninstallDisplayName: '${productName}'
+    readonly include: string
+    readonly oneClick: false
+    readonly perMachine: false
+    readonly allowElevation: false
+    readonly allowToChangeInstallationDirectory: false
+    readonly installerLanguages: readonly string[]
+  }
+  readonly beforeBuild: () => Promise<boolean>
+  readonly beforePack: (context: BeforePackContext) => Promise<void>
+  readonly afterPack: (context: AfterPackContext) => Promise<void>
+  readonly afterSign: (context: AfterPackContext) => Promise<void>
+  readonly artifactBuildCompleted: (artifact: { readonly file: string }) => Promise<void> | undefined
+  readonly publish: readonly [{ readonly provider: 'generic', readonly url: string }] | null
+}
+
+/**
+ * Create electron-builder configuration from one release environment.
+ * @param env - Packaging environment.
+ * @param hostPlatform - Build-host platform used when no explicit target is present.
+ * @param hostArch - Build-host architecture used when no explicit target is present.
+ * @param preparedRuntime - Optional isolated dsh runtime directory; omitted uses target-owned resources.
+ * @param preparedRuntimeVersion - Version declared by an isolated qualification runtime.
+ * @returns electron-builder configuration.
+ */
+export function createElectronBuilderConfig(
+  env?: NodeJS.ProcessEnv,
+  hostPlatform?: NodeJS.Platform,
+  hostArch?: string,
+  preparedRuntime?: string,
+  preparedRuntimeVersion?: string,
+): DesktopElectronBuilderConfig
+
+declare const electronBuilderConfig: DesktopElectronBuilderConfig
+
+export default electronBuilderConfig

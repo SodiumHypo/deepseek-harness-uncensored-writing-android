@@ -1,0 +1,23 @@
+--- a/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js
+@@ -2497,7 +2497,8 @@
+ const LANGUAGE_ID = /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/u;
+ const UNREADABLE_BADGE_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+ const VISIBLE_BADGE_CHARACTER = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u;
+-const GRAPHEMES = new Intl.Segmenter(void 0, { granularity: "grapheme" });
++// DSHUport (Android): Intl.Segmenter.segment() crashes in Node small-icu on Android; avoid it there.
++const GRAPHEMES = process.platform === "android" ? void 0 : new Intl.Segmenter(void 0, { granularity: "grapheme" });
+ /** Code of a listing deadline's timeout reason; {@link requestModelListing} reports it as `TIMEOUT`. */
+ const LISTING_TIMEOUT = "MODEL_LISTING_TIMEOUT";
+ /**
+@@ -2540,7 +2541,9 @@
+ function badgeText(value) {
+ 	if (typeof value !== "string") return void 0;
+ 	const text = value.trim();
+-	return Array.from(GRAPHEMES.segment(text)).length <= 12 && VISIBLE_BADGE_CHARACTER.test(text) && !UNREADABLE_BADGE_CHARACTER.test(value) ? text : void 0;
++	// DSHUport (Android): count code points instead of ICU grapheme clusters on Android.
++	const length = process.platform === "android" ? Array.from(text).length : Array.from(GRAPHEMES.segment(text)).length;
++	return length <= 12 && VISIBLE_BADGE_CHARACTER.test(text) && !UNREADABLE_BADGE_CHARACTER.test(value) ? text : void 0;
+ }
+ /** A literal badge text, or translations keyed by lowercase language id that include English. */
+ function localizedBadgeText(value) {

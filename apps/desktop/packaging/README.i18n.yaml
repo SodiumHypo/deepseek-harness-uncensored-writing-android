@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write apps/desktop/packaging/README.md
+/:
+  en: 6037c580713ef54a
+  zh: ebff6dde7003813e
+/desktop-packaging:
+  en: b35e10c88ade04fe
+  zh: a2d09add03407b91
+/desktop-packaging/summary:
+  en: b8376cb346613d17
+  zh: 948b35d1d3efb6d3
+/desktop-packaging/table-of-contents:
+  en: 0706dcdbc164317a
+  zh: 996699f40665825b
+/desktop-packaging/choose-a-build-path:
+  en: ff6bdfd93481f641
+  zh: 9aac0e56035698e8
+/desktop-packaging/release-versions:
+  en: 3419f0953c4f68fa
+  zh: 1c3c4be7cc3da55d
+/desktop-packaging/configuration-and-local-builds:
+  en: 4d85a9d6353de346
+  zh: 2ce72c405699abf0
+/desktop-packaging/windows-actions-packaging:
+  en: 4a05cbf2f7bc2150
+  zh: 434c316918221a00
+/desktop-packaging/macos-self-hosted-packaging:
+  en: 607cf7a9e6e6a2ac
+  zh: 1bb2640caf7b6d0e
+/desktop-packaging/unsigned-windows-test-installer:
+  en: 2599289e48aa1ba6
+  zh: c3a53c28e1744218
+/desktop-packaging/local-macos-dmg-without-release-signing:
+  en: 529da89d13d63d8a
+  zh: 9ba05c080e1d9c4c
+/desktop-packaging/linux-x64-inspection-packages:
+  en: 1646049722813093
+  zh: 9f0ff65de4316844
+/desktop-packaging/macos-release-signing-and-diagnostics:
+  en: a0b4aa1080ecf6fb
+  zh: 37d4b8934f89bee8
+/desktop-packaging/directory-builds-and-preparation:
+  en: 5860c306375ddd63
+  zh: a76e3cdbbe25c79e
+/desktop-packaging/local-official-bundles-from-a-loopback-registry:
+  en: b42f103358d0dfd7
+  zh: a534164ad9eb00da
+/desktop-packaging/runtime-file-selection-and-installation-checks:
+  en: 2fe068b8e5457518
+  zh: 20d833d58b7b5d8f
+/desktop-packaging/desktop-runtime-preparation:
+  en: 9ddfe1a3850cd40b
+  zh: d70489e5f5a0cfec
+/desktop-packaging/installation-and-release-verification:
+  en: adb37c54d0e21656
+  zh: 77ff6404471a5783
+/desktop-packaging/windows-sandbox-acceptance:
+  en: 8e361438f26a7b67
+  zh: 995ce4e41f322fda
+/desktop-packaging/dev-note:
+  en: 691194744993dfaa
+  zh: e5798faf99546ff8

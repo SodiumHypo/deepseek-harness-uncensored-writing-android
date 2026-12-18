@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-deepseek-account/README.md
+/:
+  en: fc1ff226d5dca691
+  zh: 770a99ef368c4767
+/deepseek-ai-dsh-llm-deepseek-account:
+  en: 8fa1148e0ee9d351
+  zh: 634ec9d79d5ffbf0
+/deepseek-ai-dsh-llm-deepseek-account/summary:
+  en: fc51cf6c62a614df
+  zh: e39b7a82e1f0d814
+/deepseek-ai-dsh-llm-deepseek-account/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 4cf93c4bf17b3da2
+/deepseek-ai-dsh-llm-deepseek-account/use-this-package:
+  en: 78e7502345214916
+  zh: 30918031e553e9c1
+/deepseek-ai-dsh-llm-deepseek-account/understand-the-implementation:
+  en: 06629c312d0cb860
+  zh: f33b2773b0ab1d25
+/deepseek-ai-dsh-llm-deepseek-account/further-exploration:
+  en: 8b82681f53435c99
+  zh: 1d929e0e7583f4a9
+/deepseek-ai-dsh-llm-deepseek-account/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-llm-deepseek-account/model-experience/authenticated-model-requests:
+  en: 8e9b8e589491ce8b
+  zh: 56fce2dce8e94364
+/deepseek-ai-dsh-llm-deepseek-account/model-experience/authenticated-model-requests/what-the-model-sees:
+  en: bd62360e6e6965ab
+  zh: 519626fc34672187
+/deepseek-ai-dsh-llm-deepseek-account/model-experience/authenticated-model-requests/token-effect:
+  en: b0f531baf29daf52
+  zh: c89837e35981c318
+/deepseek-ai-dsh-llm-deepseek-account/model-experience/authenticated-model-requests/kv-cache-effect:
+  en: 2ecaa7bbbdd638e9
+  zh: bb067520885d877b
+/deepseek-ai-dsh-llm-deepseek-account/known-limitations-and-deferred-work:
+  en: ee8b7ff23c806e18
+  zh: bd26832c8d455012
+/deepseek-ai-dsh-llm-deepseek-account/known-limitations-and-deferred-work/dev-note:
+  en: 0525041e573e96b6
+  zh: b05ed8d852498e6b

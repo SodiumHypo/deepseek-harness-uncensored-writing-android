@@ -1,0 +1,48 @@
+{
+  "name": "DeepSeek Harness Uncensored",
+  "version": "2026.12.16.2",
+  "upstreamVersion": "0.3.0-rc.2",
+  "upstreamCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+  "repository": "https://github.com/Water-Run/deepseek-harness-uncensored",
+  "purge": {
+    "repository": "https://github.com/kingcharleslzy-ai/dsh-purge",
+    "tag": "v1.8.8",
+    "version": "1.8.8",
+    "commit": "9435f9be442dd60c94b248e95e66a5442493384a",
+    "commitTime": "2026-12-16T02:03:32Z",
+    "artifact": {
+      "name": "dsh-purge-community-1.8.8.tgz",
+      "sha256": "ef1db96d038cd938a9c9f1ff7489d0bcc4cb73c9f4a2d463e216f933ea1c6eca"
+    },
+    "licensedContentCommit": "e1d8e59087857fa86d0ef2bb9878800274b13a29",
+    "licensedContentLicense": "MIT"
+  },
+  "license": "GPL-3.0-or-later",
+  "rea": {
+    "repository": "https://github.com/morluto/rea",
+    "version": "7.1.0",
+    "toolCount": 285,
+    "commit": "57fb885602b99388366fd3a55d2c0dbf3ac12ac3",
+    "commitTime": "2026-12-09T23:00:30Z",
+    "license": "MIT"
+  },
+  "seep": {
+    "repository": "https://github.com/angusdevgo/Seep-Reverse-Lab",
+    "ref": "main",
+    "commit": "8d28320793ed566b04634259217769cb9d5945de",
+    "commitTime": "2026-12-07T20:46:19+08:00",
+    "knowledgeBaseArticles": 293,
+    "softseepNotes": 10,
+    "exeReverseReferences": 39,
+    "licenses": {
+      "knowledgeBase": "GPL-3.0",
+      "softseep": "GPL-3.0",
+      "exeReverse": "MIT"
+    }
+  },
+  "kuna": {
+    "repository": "https://github.com/Noelo-Lab/kuna",
+    "version": "1.1000",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,120 @@
+/* The dialog clips both surfaces to one outer edge. Its close control stays available while the body scrolls. */
+.dialog[data-enter] { width: min(960px, 100%); max-height: 100%; padding: 0; gap: 0; }
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--dsw-alias-label-primary);
+}
+.close {
+  position: absolute;
+  z-index: 2;
+  inset: 14px 14px auto auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.identity {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 14px;
+  padding: 32px;
+  overflow: hidden;
+  color: var(--dsw-alias-brand-panel-label);
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--dsh-mode-accent) 44%, transparent), transparent 67%),
+    linear-gradient(155deg, var(--dsw-alias-brand-panel-start), var(--dsw-alias-brand-panel-end));
+}
+.identity::after { content: ''; position: absolute; z-index: -1; width: 280px; height: 280px; right: -170px; top: 90px; border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-panel-label) 8%, transparent); border-radius: 50%; corner-shape: round; box-shadow: 0 0 0 42px color-mix(in srgb, var(--dsw-alias-brand-panel-label) 2%, transparent), 0 0 0 84px color-mix(in srgb, var(--dsw-alias-brand-panel-label) 2%, transparent); pointer-events: none; }
+.brandRow { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.logo { display: flex; align-items: center; }
+.logo svg { width: 40px; height: 40px; }
+.edition { font-size: 12px; font-weight: 600; letter-spacing: .18em; }
+.product { margin: 0; max-width: 14em; font-size: clamp(28px, 3vw, 36px); line-height: 1.07; letter-spacing: -.04em; font-weight: 550; text-wrap: balance; overflow-wrap: anywhere; }
+.slogan { margin: 0; font-size: 14px; line-height: 1.55; color: color-mix(in srgb, var(--dsw-alias-brand-panel-label) 77%, transparent); }
+.author, .github { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.author > span, .build dt { color: color-mix(in srgb, var(--dsw-alias-brand-panel-label) 70%, transparent); }
+.build { width: 100%; margin: auto 0 0; padding-top: 18px; }
+.build > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.build .versionRow { display: grid; gap: 6px; margin-bottom: 14px; }
+.build dd, .metadata dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.version { font-size: clamp(26px, 2.8vw, 34px); line-height: 1.1; letter-spacing: -.04em; font-weight: 500; }
+.update { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--dsw-alias-brand-panel-label) 18%, transparent); width: 100%; font-size: 12px; }
+.update button { color: inherit; border-color: color-mix(in srgb, currentColor 26%, transparent); background: transparent; }
+.status { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: color-mix(in srgb, var(--dsw-alias-brand-panel-label) 80%, transparent); font-size: 12px; line-height: 1.5; }
+.statusDot { flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 50%; corner-shape: round; background: currentColor; }
+.status[data-phase='available'] .statusDot, .status[data-phase='latest'] .statusDot { color: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent); }
+.status[data-phase='failed'] .statusDot, .status[data-phase='offline'] .statusDot { color: var(--dsw-alias-state-warn-primary); }
+.details { min-width: 0; padding: 28px 32px; }
+
+.details h3 { margin: 0 0 6px; font-size: 14px; line-height: 1.4; font-weight: 500; }
+.foundationGroup { padding-inline-end: 24px; }
+.foundationGroup h3 { margin-bottom: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; }
+.foundation { margin: 0; font-size: clamp(18px, 2vw, 22px); font-weight: 500; letter-spacing: -.035em; line-height: 1.3; }
+.licenses { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+.cell { min-width: 0; }
+.cell:nth-child(n + 3) { padding-top: 14px; border-top: 1px solid var(--dsw-alias-border-l2); }
+.metadata { display: grid; align-content: start; gap: 3px; font-size: 13px; line-height: 1.4; margin: 0; }
+.primaryMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 20px; }
+.metaRow { display: flex; align-items: baseline; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.commit { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; }
+.commitSecondary { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.date { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.modified { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.dependencyHeading { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; }
+.dependencyHeading svg { width: 13px; height: 13px; color: var(--dsw-alias-label-secondary); }
+.dependencyNote { margin: 7px 0 0; font-size: 12px; line-height: 1.48; color: var(--dsw-alias-label-secondary); }
+.content a { color: inherit; text-decoration: none; text-underline-offset: 3px; border-radius: var(--dsw-radius-xs); }
+.commit a, .commitSecondary a { font-family: var(--ds-font-family-code, monospace); }
+.content a:focus-visible, .close:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
+@media (hover: hover) {
+  .close:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .content a:hover { text-decoration: underline; }
+  .details a:hover { color: var(--dsw-alias-link); }
+  .update button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+}
+@media (max-width: 740px) {
+  .content { display: block; }
+  .identity, .details { padding: 24px; }
+  .identity { gap: 10px; }
+  .brandRow { margin-bottom: 2px; }
+  .build { padding-top: 8px; }
+  .build .versionRow { display: flex; margin-bottom: 6px; }
+  .close { background: var(--dsw-alias-brand-panel-end); color: var(--dsw-alias-brand-panel-label); }
+}
+@media (max-width: 440px) {
+  .matrix { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .cell:nth-child(n + 2) { padding-top: 14px; border-top: 1px solid var(--dsw-alias-border-l2); }
+}

@@ -1,0 +1,13 @@
+version: 1
+scenario: account-provider-signout
+profile: sdk
+permission: workspace-write
+composition: sdk-account-provider-signout
+recording: authored
+header:
+  class: sdk-account-provider-signout
+  pin: true
+# Signed-out account sessions do not advertise web search.
+sessionFormat:
+  version: 4
+  coverage: [behavior-update]

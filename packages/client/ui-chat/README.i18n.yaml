@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
+/:
+  en: d88f75fc0178ba53
+  zh: 52bc7ae9551ab1cf
+/deepseek-ai-dsh-client-ui-chat:
+  en: 02bd72c12ada3218
+  zh: 331b3a38b3ddfc6e
+/deepseek-ai-dsh-client-ui-chat/summary:
+  en: 4f2d50107db6c4f8
+  zh: ea7ccfcce8f1849e
+/deepseek-ai-dsh-client-ui-chat/table-of-contents:
+  en: 41cd21266011d571
+  zh: 3172d1a2acbb27b7
+/deepseek-ai-dsh-client-ui-chat/reference-previews:
+  en: c186d69510d7e546
+  zh: 128f31106ac1a000
+/deepseek-ai-dsh-client-ui-chat/hidden-chat-rows:
+  en: 9f31cb0c3cf9ab1e
+  zh: d2379babf8db788e
+/deepseek-ai-dsh-client-ui-chat/command-and-failure-rows:
+  en: b4f614f06a5e4923
+  zh: 419a01f5248979fd
+/deepseek-ai-dsh-client-ui-chat/turn-token-usage:
+  en: b36906686f3aefa7
+  zh: 087741aa57c8988a
+/deepseek-ai-dsh-client-ui-chat/completed-turn-footer:
+  en: b77519d8cbb5027a
+  zh: 66a56d688656e078
+/deepseek-ai-dsh-client-ui-chat/turn-process-folding:
+  en: 640415e14e9279ff
+  zh: 5a12e5bc88074e9a
+/deepseek-ai-dsh-client-ui-chat/grouped-rendering:
+  en: fb85fdd37e59d5e4
+  zh: 30607e36a342fdca
+/deepseek-ai-dsh-client-ui-chat/scroll-ownership:
+  en: a2f4c0680ee1b411
+  zh: 6f029232c8f10530
+/deepseek-ai-dsh-client-ui-chat/model-experience:
+  en: c17b4dd43a61c569
+  zh: f7414309810c3a08
+/deepseek-ai-dsh-client-ui-chat/model-experience/kv-cache-effect:
+  en: 15a7151ff9268f15
+  zh: 6eae68c718be579b
+/deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work:
+  en: b3b03e8e2fe371a1
+  zh: c5eb8b7205e0e880
+/deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

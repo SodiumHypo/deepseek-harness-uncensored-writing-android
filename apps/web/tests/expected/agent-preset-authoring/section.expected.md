@@ -1,0 +1,108 @@
+- dialog "设置":
+  - text: 设置
+  - navigation:
+    - button "通用"
+    - button "模型"
+    - button "模式"
+    - button "远程"
+    - button "插件"
+  - button "打开配置文件"
+  - button "关闭"
+  - heading "模式" [level=2]
+  - paragraph: 选择当前对话使用的模式。各模式自己的配置在下方，与这个选择无关。
+  - heading "当前模式" [level=3]
+  - list:
+    - listitem:
+      - 'button "当前选择: 缺省" [disabled] [pressed]': 缺省 新任务默认 开发与日常任务：读写文件、执行命令、检索资料，并拆分任务协作。
+      - 'button "模式说明: 缺省"': 模式说明
+      - 'button "查看配置: 缺省"'
+    - listitem:
+      - 'button "选择模式: 网安"': 网安 内置 安全分析与测试：检查代码和配置、复现问题、验证修复，并保留可复核的操作与结果。
+      - button "配置"
+      - 'button "模式说明: 网安"': 模式说明
+      - 'button "查看配置: 网安"'
+    - listitem:
+      - 'button "选择模式: 逆向"': 逆向 内置 分析程序、二进制与协议，追踪调用和运行行为，用证据还原实现。
+      - button "配置"
+      - 'button "模式说明: 逆向"': 模式说明
+      - 'button "查看配置: 逆向"'
+    - listitem:
+      - 'button "选择模式: 写作"': 写作 内置 小说、剧本与长文创作：整理资料、续写和润色，保持人物、视角与情节一致。
+      - button "配置"
+      - 'button "模式说明: 写作"': 模式说明
+      - 'button "查看配置: 写作"'
+  - text: 允许已有会话切换模式
+  - paragraph: 默认关闭，重启后自动关闭。新对话始终可以选择模式，已有对话仅在空闲时允许切换。
+  - switch "允许已有会话切换模式"
+  - text: 新对话的缺省模式 决定新对话以哪个模式开始。继承档位取最近一次有自己消息的对话；空白会话、子智能体会话与派生会话都不算。
+  - button "始终缺省"
+  - heading "模式配置" [level=3]
+  - paragraph: 在这里配置某个模式的资料与选项，不会切换当前对话的模式。
+  - tablist "可配置的模式":
+    - tab "网安" [selected]
+    - tab "逆向"
+    - tab "写作"
+  - tabpanel "网安":
+    - text: 工作区 尚未选择工作区
+    - button "管理此模式的记忆"
+    - button "选择工作区…"
+    - button "重新读取" [disabled]
+    - paragraph: 模式资料保存在工作区里。选择工作区后，这里会显示它已有的案件与写作资料。
+    - heading "网安资料" [level=3]
+    - paragraph: 案件、目标、证据、发现与备注写入 .security/<slug>/case.json，与 casefile.mjs 使用同一格式。
+    - paragraph: 案件用于记录目标与证据。执行规则仅约束已启用保护的工具；实际覆盖范围见「目标保护」。
+    - button "新建案件" [disabled]
+    - paragraph: 这个工作区还没有网安案件。
+    - region "网安独立代理":
+      - heading "网安独立代理" [level=3]
+      - paragraph: 网安对话的目标访问可以统一经这个上游代理发出。其他模式、模型请求、登录、余额和更新检查都不会走它。
+      - text: 让网安流量经过这个代理
+      - paragraph: 默认关闭。只影响网安模式，应用其他部分保持原有网络路径。
+      - switch "让网安流量经过这个代理"
+      - status: 已关闭 尚未检查
+      - text: 协议
+      - button "协议": HTTP
+      - text: 代理地址
+      - textbox "代理地址":
+        - /placeholder: proxy.example.com 或 127.0.0.1
+      - text: 端口
+      - textbox "端口": "8080"
+      - text: 代理身份验证
+      - paragraph: 密码保存在凭据系统中，不写入普通设置、流量记录或错误文案。
+      - switch "代理身份验证"
+      - button "保存并验证" [disabled]
+      - button "测试连接" [disabled]
+      - text: 网安模式未开启此代理时提醒
+      - paragraph: 默认关闭。开启后，独立代理关闭时会在网安对话顶部持续提示。
+      - switch "网安模式未开启此代理时提醒"
+      - heading "覆盖范围" [level=4]
+      - list:
+        - listitem: 网页抓取 完整捕获
+        - listitem: 命令与持久终端 已转发，HTTPS 正文保持加密
+        - listitem: 桌面侧栏浏览器 已转发，HTTPS 正文保持加密
+        - listitem: MCP 工具与资源 按会话分流
+        - listitem: 外部委派 已转发，HTTPS 正文保持加密
+        - listitem: 应用模型与控制请求 不经过代理
+      - paragraph: 支持桌面浏览器侧栏，桌面标签在代理或模式变化后重新连接。独立代理对网安会话生效期间，Playwright MCP、Chrome DevTools MCP 和 Stagehand 不会启动浏览器并拒绝其调用，因为它们的浏览器无法使用会话代理。Web 内嵌页面不在范围内。
+      - paragraph: 网安会话的 MCP 工具与资源使用独立 HTTP 连接。stdio 服务器会收到代理变量，实际转发取决于服务器是否支持。启动发现沿用应用网络。
+      - paragraph: 支持此功能的 ACP、Codex、Claude Code 和 DSH SDK 插件将父会话代理设置传给新进程，实际路由取决于子进程是否遵守。
+      - heading "已捕获流量" [level=4]
+      - text: 保留 0 / 0 条，正文共 0B。
+      - paragraph: 记录按实际传输原样保存请求头、URL 与正文，包括其中的凭据；导出内容使用相同的字节。
+      - button "刷新"
+      - button "暂停采集"
+      - button "清理记录"
+      - button "导出 JSON"
+      - textbox "按方法、目标或工具筛选"
+      - button "全部"
+      - paragraph: 还没有捕获到流量。
+    - region "目标保护":
+      - heading "目标保护" [level=3]
+      - paragraph: 为受控工具和网络入口配置生产保护与测试例外。
+      - button "刷新"
+      - paragraph: 目标保护已关闭。开启后，命令、终端、MCP、浏览器、程序化工具调用和动态 Host 插件会受限。首次开启时所有规则默认关闭，再次开启会恢复已保存的规则。
+      - button "开启目标保护"
+    - region "准入审计":
+      - heading "准入审计" [level=3]
+      - paragraph: 查看最近最多 100 条执行前判定，任务结果可在对应对话中查看。
+      - button "查看审计记录"

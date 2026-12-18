@@ -1,0 +1,14 @@
+version: 1
+scenario: session-title-after-turn
+profile: sdk
+permission: danger-full-access
+composition: session-title
+recording: authored
+header:
+  class: session-title
+  pin: true
+replay:
+  override: true
+sessionFormat:
+  version: 4
+  coverage: [behavior-update]

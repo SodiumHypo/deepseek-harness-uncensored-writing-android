@@ -1,0 +1,67 @@
+--- a/node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js
+@@ -4,7 +4,7 @@
+ import { dshCachePath, resolveDshHome } from "@deepseek-ai/dsh-home-paths";
+ import { createHash, randomUUID } from "node:crypto";
+ import { constants, createReadStream } from "node:fs";
+-import { chmod, mkdir, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
++import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+ import { brandString } from "@deepseek-ai/dsh-brand";
+ import { createLazyRequire } from "@deepseek-ai/dsh-lazy-require";
+ import { constants as __dshFsConstants } from "node:fs";
+@@ -392,14 +392,41 @@
+ 	/* v8 ignore next -- Windows cannot open directory handles; NTFS metadata journaling owns entry durability there. */
+ 	if (process.platform === "win32") return;
+ 	/* v8 ignore start -- Windows cannot exercise directory fsync; POSIX behavior tests enforce this peer. */
+-	const handle = await open(path, constants.O_RDONLY);
++	let handle;
++	try {
++		handle = await open(path, constants.O_RDONLY);
++	} catch (error) {
++		// DSHUport (adapted from DSH-Android patch 13): a directory this uid may not open is not its to sync.
++		if (error?.code === "EACCES" || error?.code === "EPERM") return;
++		throw error;
++	}
+ 	try {
+ 		await handle.sync();
++	} catch (error) {
++		// DSHUport (adapted from DSH-Android patch 13): a filesystem without directory fsync (erofs
++		// and other read-only roots answer EINVAL) has nothing to flush.
++		if (!DIRECTORY_SYNC_UNSUPPORTED.has(error?.code)) throw error;
+ 	} finally {
+ 		await handle.close();
+ 	}
+ 	/* v8 ignore stop */
+ }
++const DIRECTORY_SYNC_UNSUPPORTED = new Set(["EINVAL", "EROFS", "ENOTSUP", "EOPNOTSUPP"]);
++/**
++* DSHUport (adapted from DSH-Android patch 13): the highest ancestor of `home` (itself included)
++* that this uid owns. Only entries this uid may have created can be unsynced; the ones above
++* (the app's directory in /data/user/0, /data, a read-only /) belong to the system.
++*/
++async function ownedAncestor(home) {
++	const uid = process.getuid?.();
++	if (uid === void 0) return parse(home).root;
++	let level = home;
++	for (let parent = dirname(level); parent !== level; level = parent, parent = dirname(level)) {
++		const owner = await stat(parent).then((s) => s.uid, () => void 0);
++		if (owner !== uid) break;
++	}
++	return level;
++}
+ /**
+ * Create one private directory tree and persist every ancestor entry up to a
+ * caller-vouched durable boundary. The walk deliberately ignores what mkdir
+@@ -436,7 +463,11 @@
+ async function ensureDurableHome(path) {
+ 	const home = resolve(path);
+ 	if (!durableHomes.has(home)) {
+-		await ensureDurableDirectory(home, parse(home).root);
++		await mkdir(home, {
++			recursive: true,
++			mode: 448
++		});
++		await ensureDurableDirectory(home, await ownedAncestor(home));
+ 		durableHomes.add(home);
+ 	}
+ 	return home;
